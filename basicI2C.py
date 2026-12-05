@@ -17,6 +17,10 @@ class basicI2C():
     # uEnv.txt indicates a BBB, so 2 would be ok. On single HDMI port RPi's i2c-2 can show up, but isn't what should be used
     if os.path.exists('/boot/uEnv.txt') and (os.path.exists('/dev/i2c-2') or os.path.exists('/sys/class/i2c-2')):
       bus = 2
+    elif os.path.exists('/dev/i2c-1'):
+      # The header bus on every RPi since the original 256MB boards. Checked first because i2c-0 can
+      # also exist on these (camera/display mux, i2c_vc), and it isn't the bus the transmitter is on
+      bus = 1
     elif os.path.exists('/dev/i2c-0') or os.path.exists('/sys/class/i2c-0'):
       bus = 0
     logging.info('Using i2c bus %s', bus)
