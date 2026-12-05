@@ -16,6 +16,8 @@ class Si4713(Transmitter):
     self.totalCircularBuffers = 0
     self.resetPin = None # Will claim in startup(), release in shutdown()
     self.rtABFlag = False # RT A/B flag of the last fragment loaded, carried across updates
+    self.rtABStart = False # A/B flag before the current text was loaded
+    self.rtLoaded = None # RT text currently in the circular buffer
     self.rtPlusItem = None # Title/artist last tagged, to know when the RT+ item toggle should flip
     self.rtPlusToggle = False
 
@@ -196,6 +198,7 @@ class Si4713(Transmitter):
       if self.active:
         self._send_command(self.CMD_POWER_DOWN, [])
     finally:
+      self.rtLoaded = None # The buffer is lost in reset
       self._releaseResetPin()
       super().shutdown()
 
@@ -280,6 +283,13 @@ class Si4713(Transmitter):
       if item != self.rtPlusItem:
         self.rtPlusItem = item
         self.rtPlusToggle = not self.rtPlusToggle
+
+    # Reloading unchanged text (FPP often sends media and playlist updates back to back) reuses the
+    # same A/B flags, so receivers don't clear and redraw text that didn't change
+    if rtText == self.rtLoaded:
+      self.rtABFlag = self.rtABStart
+    self.rtABStart = self.rtABFlag
+    self.rtLoaded = rtText
 
     # Empty circular buffer
     self._send_command(self.CMD_TX_RDS_BUFF, [0b00000010, 0, 0, 0, 0, 0, 0])
