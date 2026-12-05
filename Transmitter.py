@@ -54,10 +54,11 @@ class Transmitter:
 
   def updateRDSData(self, PSdata='', RTdata='', RTtags=None):
     # Expected to be defined by child class
-    # RTtags maps a value code ('{T}', '{A}') to its (start, length) within RTdata, for RT+ tagging
+    # RTtags maps a value code ('{T}', '{A}') to its (start, length) within RTdata, for RT+ tagging.
+    # None means the text says nothing about the playing item (extra text).
     self.PStext = PSdata
     self.RTtext = RTdata
-    self.RTtags = RTtags or {}
+    self.RTtags = RTtags
 
   def sendNextRDSGroup(self):
     # Expected to be defined by child class

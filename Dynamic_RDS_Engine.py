@@ -90,8 +90,10 @@ def updateRDSData():
   # TODO: DynRDSRTSize functionally works, but I think this should source from the RTBuffer class post initialization
   # TODO: Check if transmitter is active?
   # rtTags collects where the title and artist landed in the RT text, for RT+ tagging
-  rtTags = {}
-  transmitter.updateRDSData(rdsStyleToString(config['DynRDSPSStyle'], 8), rdsStyleToString(config['DynRDSRTStyle'], int(config['DynRDSRTSize']), rtTags), rtTags)
+  global lastRT # pylint: disable=global-statement
+  rtText, rtTags = buildRT()
+  lastRT = rtText
+  transmitter.updateRDSData(rdsStyleToString(config['DynRDSPSStyle'], 8), rtText, rtTags)
 
   if config['DynRDSmqttEnable'] == '1':
     mqtt.publish('status', json.dumps(buildStatus(), indent=8))
@@ -111,6 +113,7 @@ def buildStatus():
     'PSdelay': int(config.get('DynRDSPSUpdateRate', 4)),
     'RTdelay': int(config.get('DynRDSRTUpdateRate', 7)),
     'RDSValues': rdsValues,
+    'ExtraText': extra['text'],
     'RDSEnabled': config['DynRDSEnableRDS'] == '1',
     'transmitterActive': transmitter.active,
     'transmitterType': config['DynRDSTransmitter'],
@@ -234,6 +237,65 @@ except OSError as oe:
 # Global RDS Values
 rdsValues = {'{T}': '', '{A}': '', '{B}': '', '{G}': '', '{N}': '','{L}': '', '{C}': '', '{P}': ''}
 
+# ==========
+# Extra text
+# ==========
+# A line of RT text handed in from outside FPP (callbacks.py --text, or POST api/plugin/Dynamic_RDS/Text).
+# It takes turns with the styled RT text, or replaces it while 'only' is set, and is dropped when it
+# expires - so a sender that goes away can't leave old text on the air.
+EXTRA_MAIN_SECONDS = 20  # how long the styled RT text shows before the extra text has a turn
+EXTRA_TURN_SECONDS = 10  # how long the extra text shows
+extra = {'text': '', 'until': 0.0, 'only': False, 'showing': False, 'swap': 0.0}
+lastRT = None
+
+def buildRT():
+  # Returns the RT text to broadcast and its RT+ tags. Tags are None for extra text, which says nothing
+  # about the playing item.
+  rtTags = {}
+  rtText = rdsStyleToString(config['DynRDSRTStyle'], int(config['DynRDSRTSize']), rtTags)
+  if extra['text'] and (extra['only'] or extra['showing'] or not rtText.strip()):
+    return extra['text'], None
+  return rtText, rtTags
+
+def setExtra(line):
+  # line is '<seconds>,<only 0/1>,<text>' - an empty text clears it
+  try:
+    seconds, only, text = line.split(',', 2)
+    seconds = min(max(int(seconds), 1), 3600)
+  except ValueError:
+    logging.warning('Ignoring malformed extra text %s', line)
+    return
+  text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode()
+  text = ' '.join(text.split())[:min(max(int(config['DynRDSRTSize']), 4), 64)].rstrip()
+  now = time.monotonic()
+  if text != extra['text'] or (only == '1') != extra['only']:
+    logging.info('Extra text \'%s\' for %ds%s', text, seconds, ' (only)' if only == '1' else '')
+    # New text is shown straight away
+    extra.update(showing=bool(text), swap=now + EXTRA_TURN_SECONDS)
+  extra.update(text=text, until=now + seconds, only=only == '1')
+  if buildRT()[0] != lastRT:
+    updateRDSData()
+
+def extraSongChanged():
+  # A new song gets its own text on the air first
+  extra.update(showing=False, swap=time.monotonic() + EXTRA_MAIN_SECONDS)
+
+def extraTick():
+  if not extra['text']:
+    return
+  now = time.monotonic()
+  if now >= extra['until']:
+    logging.info('Extra text expired')
+    extra.update(text='', only=False, showing=False)
+  elif not extra['only'] and now >= extra['swap']:
+    extra['showing'] = not extra['showing']
+    extra['swap'] = now + (EXTRA_TURN_SECONDS if extra['showing'] else EXTRA_MAIN_SECONDS)
+  else:
+    return
+  if buildRT()[0] != lastRT:
+    updateRDSData()
+
+
 # TODO: Check for existance of After Hours plugin by dir
 # TODO: Check for existance of mpc program to get status
 
@@ -294,10 +356,15 @@ with open(fifo_path, 'r', encoding='UTF-8') as fifo:
     if ((pendingPlaylistUpdate and pendingMediaUpdate) or
        ((pendingPlaylistUpdate or pendingMediaUpdate) and (lastUpdateTime is not None and (time.monotonic() - lastUpdateTime) >= 0.3))):
       logging.info('Updating pending RDS Data: playlist=%s, media=%s', pendingPlaylistUpdate, pendingMediaUpdate)
+      if pendingMediaUpdate:
+        extraSongChanged()
       updateRDSData()
       pendingPlaylistUpdate = False
       pendingMediaUpdate = False
       lastUpdateTime = None
+
+    if transmitter is not None:
+      extraTick()
 
     line = fifo.readline().rstrip()
     if len(line) > 0:
@@ -404,6 +471,9 @@ with open(fifo_path, 'r', encoding='UTF-8') as fifo:
           transmitter.shutdown()
           logging.info('Transmitter stopped')
         writeStatus()
+
+      elif line.startswith('EXTRA'):
+        setExtra(line[5:])
 
       elif line.startswith('MAINLIST'):
         logging.info('Processing MainPlaylist')

@@ -4,6 +4,7 @@ function getEndpointsDynamic_RDS() {
     $endpoints = array(
        array('method' => 'GET', 'endpoint' => 'FastUpdate', 'callback' => 'DynRDSFastUpdate'),
        array('method' => 'GET', 'endpoint' => 'Status', 'callback' => 'DynRDSStatus'),
+       array('method' => 'POST', 'endpoint' => 'Text', 'callback' => 'DynRDSText'),
        array('method' => 'POST', 'endpoint' => 'PiBootChange/:SettingName', 'callback' => 'DynRDSPiBootChange'),
        array('method' => 'POST', 'endpoint' => 'ScriptStream', 'callback' => 'DynRDSScriptStream')
     );
@@ -12,6 +13,21 @@ function getEndpointsDynamic_RDS() {
 
 function DynRDSFastUpdate() {
     shell_exec("sudo /home/fpp/media/plugins/Dynamic_RDS/callbacks.py --update");
+}
+
+// Extra RT text from outside FPP: {"text": "...", "seconds": 120, "only": false}
+// It takes turns with the styled RT text, or replaces it while "only" is true, and is dropped after
+// "seconds" unless it is sent again. An empty text clears it.
+function DynRDSText() {
+    $data = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($data)) {
+        return json_encode(['error' => 'Expected a JSON object']);
+    }
+    $text = substr(preg_replace('/\s+/', ' ', (string)($data['text'] ?? '')), 0, 256);
+    $seconds = min(max((int)($data['seconds'] ?? 120), 1), 3600);
+    $only = empty($data['only']) ? '0' : '1';
+    shell_exec("sudo /home/fpp/media/plugins/Dynamic_RDS/callbacks.py --text " . $seconds . " " . $only . " " . escapeshellarg($text));
+    return json_encode(['text' => $text, 'seconds' => $seconds, 'only' => $only === '1']);
 }
 
 function DynRDSStatus() {

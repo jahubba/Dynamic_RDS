@@ -37,6 +37,7 @@ if len(argv) <= 1:
   print('   --stop                              | Disable FM transmission without exiting the engine')
   print('   --update                            | Used by Dynamic_RDS.php to apply dynamic settings to the transmitter')
   print('   --reset                             | Used by Dynamic_RDS.php to reset the GPIO pin')
+  print('   --text <seconds> <0|1> <text>       | Extra RT text for that many seconds; 1 shows only it, 0 takes turns')
   print('   --exit                              | Used by FPPD or manually to shutdown Dynamic_RDS_Engine.py')
   print('   --type media --data \'{..json..}\'    | Used by FPPD when a new items starts in a playlist')
   print('   --type playlist --data \'{..json..}\' | Used by FPPD when a playlist starts or stops')
@@ -123,6 +124,10 @@ with open(fifo_path, 'w', encoding='UTF-8') as fifo:
   elif argv[1] == '--update':
     # Not used by FPPD, but used by Dynamic_RDS.php
     fifo.write('UPDATE\n')
+
+  elif argv[1] == '--text' and len(argv) >= 5:
+    # Used by the Text API endpoint. An empty text clears it
+    fifo.write(f"EXTRA{argv[2]},{argv[3]},{' '.join(argv[4].split())}\n")
 
   elif argv[1] == '--reset':
     # Not used by FPPD, but used by Dynamic_RDS.php
