@@ -278,9 +278,10 @@ class Si4713(Transmitter):
 
     if rtPlus:
       # The item toggle bit flips each time the tagged title or artist changes
+      # rtTags of None is text that isn't about the item (extra text), so the item hasn't changed
       item = tuple(rtText[start:start + length] for start, length in
                    (rtTags.get(code, (0, 0)) for code, _ in self.RTPLUS_CONTENT_TYPES)) if rtTags else None
-      if item != self.rtPlusItem:
+      if rtTags is not None and item != self.rtPlusItem:
         self.rtPlusItem = item
         self.rtPlusToggle = not self.rtPlusToggle
 
