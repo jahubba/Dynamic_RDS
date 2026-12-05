@@ -15,7 +15,8 @@ function DynRDSFastUpdate() {
     shell_exec("sudo /home/fpp/media/plugins/Dynamic_RDS/callbacks.py --update");
 }
 
-// Extra RT text from outside FPP: {"text": "...", "seconds": 120, "only": false}
+// Extra RT text from outside FPP: {"text": "...", "seconds": 120, "only": false, "ps": "Hi from|Emma!"}
+// "ps" is optional: 8 character PS screens split by |, for radios that only show PS.
 // It takes turns with the styled RT text, or replaces it while "only" is true, and is dropped after
 // "seconds" unless it is sent again. An empty text clears it.
 function DynRDSText() {
@@ -26,8 +27,9 @@ function DynRDSText() {
     $text = substr(preg_replace('/\s+/', ' ', (string)($data['text'] ?? '')), 0, 256);
     $seconds = min(max((int)($data['seconds'] ?? 120), 1), 3600);
     $only = empty($data['only']) ? '0' : '1';
-    shell_exec("sudo /home/fpp/media/plugins/Dynamic_RDS/callbacks.py --text " . $seconds . " " . $only . " " . escapeshellarg($text));
-    return json_encode(['text' => $text, 'seconds' => $seconds, 'only' => $only === '1']);
+    $ps = substr(preg_replace('/\s+/', ' ', (string)($data['ps'] ?? '')), 0, 128);
+    shell_exec("sudo /home/fpp/media/plugins/Dynamic_RDS/callbacks.py --text " . $seconds . " " . $only . " " . escapeshellarg($text) . " " . escapeshellarg($ps));
+    return json_encode(['text' => $text, 'ps' => $ps, 'seconds' => $seconds, 'only' => $only === '1']);
 }
 
 function DynRDSStatus() {
