@@ -90,10 +90,11 @@ def updateRDSData():
   # TODO: DynRDSRTSize functionally works, but I think this should source from the RTBuffer class post initialization
   # TODO: Check if transmitter is active?
   # rtTags collects where the title and artist landed in the RT text, for RT+ tagging
-  global lastRT # pylint: disable=global-statement
+  global lastBuilt # pylint: disable=global-statement
   rtText, rtTags = buildRT()
-  lastRT = rtText
-  transmitter.updateRDSData(rdsStyleToString(config['DynRDSPSStyle'], 8), rtText, rtTags)
+  psText = buildPS()
+  lastBuilt = (psText, rtText)
+  transmitter.updateRDSData(psText, rtText, rtTags)
 
   if config['DynRDSmqttEnable'] == '1':
     mqtt.publish('status', json.dumps(buildStatus(), indent=8))
@@ -245,8 +246,22 @@ rdsValues = {'{T}': '', '{A}': '', '{B}': '', '{G}': '', '{N}': '','{L}': '', '{
 # expires - so a sender that goes away can't leave old text on the air.
 EXTRA_MAIN_SECONDS = 20  # how long the styled RT text shows before the extra text has a turn
 EXTRA_TURN_SECONDS = 10  # how long the extra text shows
-extra = {'text': '', 'until': 0.0, 'only': False, 'showing': False, 'swap': 0.0}
-lastRT = None
+extra = {'text': '', 'ps': '', 'until': 0.0, 'only': False, 'showing': False, 'swap': 0.0}
+lastBuilt = None
+
+def buildPS():
+  # The styled PS text, followed by the extra text's PS frames when it has any. While 'only' is set the
+  # frames are sent alone, so a short message comes round quickly on radios that only show PS.
+  psText = rdsStyleToString(config['DynRDSPSStyle'], 8)
+  if not extra['ps']:
+    return psText
+  if extra['only'] or not psText.strip():
+    return extra['ps']
+  return psText.ljust((len(psText) + 7) // 8 * 8) + extra['ps']
+
+def extraChanged():
+  if (buildPS(), buildRT()[0]) != lastBuilt:
+    updateRDSData()
 
 def buildRT():
   # Returns the RT text to broadcast and its RT+ tags. Tags are None for extra text, which says nothing
@@ -258,7 +273,8 @@ def buildRT():
   return rtText, rtTags
 
 def setExtra(line):
-  # line is '<seconds>,<only 0/1>,<text>' - an empty text clears it
+  # line is '<seconds>,<only 0/1>,<text>' or '<seconds>,<only 0/1>,<text><tab><ps frames>' - an empty text
+  # clears it. PS frames are separated by | and each is shown as one 8 character PS screen.
   try:
     seconds, only, text = line.split(',', 2)
     seconds = min(max(int(seconds), 1), 3600)
@@ -266,15 +282,18 @@ def setExtra(line):
     logging.warning('Ignoring malformed extra text %s', line)
     return
   text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode()
+  text, _, frames = text.partition('\t')
   text = ' '.join(text.split())[:min(max(int(config['DynRDSRTSize']), 4), 64)].rstrip()
+  # At most 8 frames, so the styled PS text still fits in front of them
+  frames = [' '.join(f.split())[:8] for f in frames.split('|')] if text else []
+  ps = ''.join(f.ljust(8) for f in frames if f)[:64]
   now = time.monotonic()
-  if text != extra['text'] or (only == '1') != extra['only']:
-    logging.info('Extra text \'%s\' for %ds%s', text, seconds, ' (only)' if only == '1' else '')
+  if text != extra['text'] or ps != extra['ps'] or (only == '1') != extra['only']:
+    logging.info('Extra text \'%s\' PS \'%s\' for %ds%s', text, ps, seconds, ' (only)' if only == '1' else '')
     # New text is shown straight away
     extra.update(showing=bool(text), swap=now + EXTRA_TURN_SECONDS)
-  extra.update(text=text, until=now + seconds, only=only == '1')
-  if buildRT()[0] != lastRT:
-    updateRDSData()
+  extra.update(text=text, ps=ps, until=now + seconds, only=only == '1')
+  extraChanged()
 
 def extraSongChanged():
   # A new song gets its own text on the air first
@@ -286,14 +305,13 @@ def extraTick():
   now = time.monotonic()
   if now >= extra['until']:
     logging.info('Extra text expired')
-    extra.update(text='', only=False, showing=False)
+    extra.update(text='', ps='', only=False, showing=False)
   elif not extra['only'] and now >= extra['swap']:
     extra['showing'] = not extra['showing']
     extra['swap'] = now + (EXTRA_TURN_SECONDS if extra['showing'] else EXTRA_MAIN_SECONDS)
   else:
     return
-  if buildRT()[0] != lastRT:
-    updateRDSData()
+  extraChanged()
 
 
 # TODO: Check for existance of After Hours plugin by dir

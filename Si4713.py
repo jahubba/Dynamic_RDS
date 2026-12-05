@@ -18,6 +18,7 @@ class Si4713(Transmitter):
     self.rtABFlag = False # RT A/B flag of the last fragment loaded, carried across updates
     self.rtABStart = False # A/B flag before the current text was loaded
     self.rtLoaded = None # RT text currently in the circular buffer
+    self.psLoaded = None # PS text currently in the chip
     self.rtPlusItem = None # Title/artist last tagged, to know when the RT+ item toggle should flip
     self.rtPlusToggle = False
     self.rtGroups = 0 # groups in the circular buffer
@@ -187,6 +188,7 @@ class Si4713(Transmitter):
 
     self.update()
     super().startup()
+    self.psLoaded = None # The chip was just reset, so PS must be loaded again
     self.updateRDSData(self.PStext, self.RTtext, self.RTtags)
 
   def update(self):
@@ -204,6 +206,7 @@ class Si4713(Transmitter):
         self._send_command(self.CMD_POWER_DOWN, [])
     finally:
       self.rtLoaded = None # The buffer is lost in reset
+      self.psLoaded = None
       self._releaseResetPin()
       super().shutdown()
 
@@ -236,7 +239,10 @@ class Si4713(Transmitter):
     logging.debug('Si4713 updateRDSData')
     super().updateRDSData(PSdata, RTdata, RTtags)
     if self.active:
-      self._updatePS(PSdata)
+      # Reloading PS starts its screens again from the first one, so leave it alone when only RT changed
+      if PSdata != self.psLoaded:
+        self._updatePS(PSdata)
+        self.psLoaded = PSdata
       self._updateRT(RTdata, self.RTtags)
       # Initial burst of RT groups to get it displayed quickly. In the normal mix only 1 group in 8 is
       # RT (about 1.4 a second), so a 64 character message takes over 12 seconds to go out once. The
