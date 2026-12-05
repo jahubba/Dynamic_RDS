@@ -20,6 +20,8 @@ class Si4713(Transmitter):
     self.rtLoaded = None # RT text currently in the circular buffer
     self.rtPlusItem = None # Title/artist last tagged, to know when the RT+ item toggle should flip
     self.rtPlusToggle = False
+    self.rtGroups = 0 # groups in the circular buffer
+    self.rtBurstTimer = None
 
   # Si4713 Commands
   CMD_POWER_UP = 0x01
@@ -51,6 +53,7 @@ class Si4713(Transmitter):
 
   # RT+ (RadioText Plus, IEC 62106 Annex P / RDS Forum R06/040_1)
   RTPLUS_AID = 0x4BD7
+  RDS_GROUPS_PER_SECOND = 11.4
   RTPLUS_GROUP = 0b10110 # Application group 11A, as announced in group 3A
   # Content types tagged, in order of preference for the two tags an RT+ group carries
   RTPLUS_CONTENT_TYPES = (('{T}', 1), ('{A}', 4)) # ITEM.TITLE, ITEM.ARTIST
@@ -193,6 +196,8 @@ class Si4713(Transmitter):
 
   def shutdown(self):
     logging.info('Stopping Si4713 transmitter')
+    if self.rtBurstTimer is not None:
+      self.rtBurstTimer.cancel()
     # Power down the transmitter
     try:
       if self.active:
@@ -233,10 +238,16 @@ class Si4713(Transmitter):
     if self.active:
       self._updatePS(PSdata)
       self._updateRT(RTdata, self.RTtags)
-      # Initial burst of RT groups to get it displayed quickly
-      logging.debug('RT group burst')
+      # Initial burst of RT groups to get it displayed quickly. In the normal mix only 1 group in 8 is
+      # RT (about 1.4 a second), so a 64 character message takes over 12 seconds to go out once. The
+      # burst sends 3 groups in 4 as RT and lasts long enough for the whole buffer to go out twice.
+      burstSeconds = min(max(2 * self.rtGroups / (self.RDS_GROUPS_PER_SECOND * 0.75), 1), 10)
+      logging.debug('RT group burst for %.1fs', burstSeconds)
+      if self.rtBurstTimer is not None:
+        self.rtBurstTimer.cancel() # an earlier burst must not end this one early
       self._set_property(self.PROP_TX_RDS_PS_MIX, 0x02)  # Mix mode
-      Timer(1, lambda: [logging.debug('RT group burst done'), self._set_property(self.PROP_TX_RDS_PS_MIX, 0x05)]).start()
+      self.rtBurstTimer = Timer(burstSeconds, lambda: [logging.debug('RT group burst done'), self._set_property(self.PROP_TX_RDS_PS_MIX, 0x05)])
+      self.rtBurstTimer.start()
 
   def _updatePS(self, psText):
     logging.debug('Si4713 _updatePS')
@@ -294,6 +305,7 @@ class Si4713(Transmitter):
 
     # Empty circular buffer
     self._send_command(self.CMD_TX_RDS_BUFF, [0b00000010, 0, 0, 0, 0, 0, 0])
+    self.rtGroups = 0
 
     if rtPlus:
       # Group 3A announces that group 11A carries RT+
@@ -319,6 +331,7 @@ class Si4713(Transmitter):
   def _loadRDSGroup(self, blockB, blockC, blockD):
     # Append one RDS group to the circular buffer. PTY and TP in block B are filled in by the chip (FORCEB).
     # TODO: Can add to buffer twice as a way to slow down update speed
+    self.rtGroups += 1
     self._send_command(self.CMD_TX_RDS_BUFF, [0b00000100, blockB>>8, blockB & 0xFF,
                                               blockC>>8, blockC & 0xFF, blockD>>8, blockD & 0xFF])
     return self.I2C.readRaw(6)
