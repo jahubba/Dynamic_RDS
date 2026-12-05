@@ -4,7 +4,7 @@
 	"author": "Nick Anderson (ShadowLight8)",
 	"description": "Manage QN8066 or Si4713 FM transmitters to broadcast custom RDS messages like a real station. Reads media metadata and playlist fields. Runs on Raspberry Pi or BBB.",
 	"homeURL": "https://github.com/ShadowLight8/Dynamic_RDS",
-	"srcURL": "https://github.com/ShadowLight8/Dynamic_RDS.git",
+	"srcURL": "https://github.com/jahubba/Dynamic_RDS.git",
 	"bugURL": "https://github.com/ShadowLight8/Dynamic_RDS/issues",
 	"iconURL": "https://raw.githubusercontent.com/ShadowLight8/Dynamic_RDS/main/icon.png",
 	"allowUpdates": 1,
@@ -81,7 +81,7 @@
 		{
 			"minFPPVersion": "10.0",
 			"maxFPPVersion": "0",
-			"branch": "main",
+			"branch": "fpp-install",
 			"sha": "",
 			"allowUpdates": 1,
 			"platforms": [ "BeagleBone Black" ]
@@ -89,7 +89,7 @@
 		{
 			"minFPPVersion": "10.0",
 			"maxFPPVersion": "0",
-			"branch": "main",
+			"branch": "fpp-install",
 			"sha": "",
 			"allowUpdates": 1,
 			"platforms": [ "Raspberry Pi" ],
