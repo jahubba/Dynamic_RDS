@@ -9,6 +9,7 @@
                 "DynRDSRTUpdateRate",
                 "DynRDSRTSize",
                 "DynRDSRTStyle",
+                "DynRDSRTPlus",
                 "DynRDSPty",
                 "DynRDSPICode"
             ]
@@ -105,7 +106,8 @@
                 "Si4713": [
                   "DynRDSSi4713GPIOReset",
                   "DynRDSSi4713TuningCap",
-                  "DynRDSSi4713ChipPower"
+                  "DynRDSSi4713ChipPower",
+                  "DynRDSRTPlus"
                 ]
             }
         },
@@ -370,6 +372,17 @@
             "maxlength": 256,
             "default": "{T}[ by {A}][|Track {P} of {C}] Merry Christmas!",
             "suffix": "<i class='fas fa-fw fa-bolt fa-nbsp ui-level-1' title='Takes effect immediately - no FPP restart'></i>"
+        },
+        "DynRDSRTPlus": {
+            "name": "DynRDSRTPlus",
+            "description": "Enable RT+ tagging",
+            "tip": "Marks where the title {T} and artist {A} sit in the RT Style Text, so radios with RT+ (RadioText Plus) support can show them in their own song title and artist fields. A title or artist is only tagged when it fits completely within one RT Update Size block.",
+            "restart": 1,
+            "reboot": 0,
+            "type": "checkbox",
+            "checkedValue": "1",
+            "uncheckedValue": "0",
+            "default": "0"
         },
         "DynRDSRTUpdateRate": {
             "name": "DynRDSRTUpdateRate",

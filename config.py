@@ -8,6 +8,7 @@ config = {
 'DynRDSRTUpdateRate': '7',
 'DynRDSRTSize': '32',
 'DynRDSRTStyle': '{T}[ by {A}][|Track {P} of {C}] Merry Christmas!',
+'DynRDSRTPlus': '0',
 'DynRDSPty': '2',
 'DynRDSPICode': '819b',
 'DynRDSTransmitter': 'None',

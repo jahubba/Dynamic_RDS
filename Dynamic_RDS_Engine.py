@@ -89,7 +89,9 @@ def updateRDSData():
 
   # TODO: DynRDSRTSize functionally works, but I think this should source from the RTBuffer class post initialization
   # TODO: Check if transmitter is active?
-  transmitter.updateRDSData(rdsStyleToString(config['DynRDSPSStyle'], 8), rdsStyleToString(config['DynRDSRTStyle'], int(config['DynRDSRTSize'])))
+  # rtTags collects where the title and artist landed in the RT text, for RT+ tagging
+  rtTags = {}
+  transmitter.updateRDSData(rdsStyleToString(config['DynRDSPSStyle'], 8), rdsStyleToString(config['DynRDSRTStyle'], int(config['DynRDSRTSize']), rtTags), rtTags)
 
   if config['DynRDSmqttEnable'] == '1':
     mqtt.publish('status', json.dumps(buildStatus(), indent=8))
@@ -137,8 +139,11 @@ def writeStatus():
   except Exception:
     logging.exception('writeStatus')
 
-def rdsStyleToString(rdsStyle, groupSize):
+def rdsStyleToString(rdsStyle, groupSize, tags=None):
+  # tags, when given, is filled with {'{T}': (start, length), ...} for the first non-empty
+  # substitution of each value, as character positions in the returned string
   outputRDS = []
+  tagPieces = {} # value code -> index into outputRDS
   squStart = -1
   skip = 0
 
@@ -161,18 +166,25 @@ def rdsStyleToString(rdsStyle, groupSize):
       elif v == '{' and i < len(rdsStyle) - 2 and rdsStyle[i+2] == '}':
         if squStart != -1 and not rdsValues.get(rdsStyle[i:i+3],''): # In square brackets and value is empty?
           del outputRDS[squStart:] # Remove output back to start of square bracket group
+          tagPieces = {k: p for k, p in tagPieces.items() if p < squStart}
           skip += rdsStyle.index(']', i + 3) - i - 1 # Using index to throw if no ] by the end of rdsStyle - Done building in this case
         else:
           skip += 2
           # Normalize Unicode characters to their nearest ascii characters
           # Other character substitutions could be done here
           outputRDS.append(unicodedata.normalize('NFKD', rdsValues.get(rdsStyle[i:i+3], '')).encode('ascii', 'ignore').decode())
+          if outputRDS[-1] and rdsStyle[i:i+3] not in tagPieces:
+            tagPieces[rdsStyle[i:i+3]] = len(outputRDS) - 1
       else:
         outputRDS.append(v)
   except ValueError:
     pass # Expected when index doesn't find a ]
   except Exception:
     logging.exception('rdsStyleToString')
+
+  if tags is not None:
+    for code, piece in tagPieces.items():
+      tags[code] = (sum(len(s) for s in outputRDS[:piece]), len(outputRDS[piece]))
 
   outputRDS = ''.join(outputRDS) or ' '
   logging.debug('RDS Data [%s]', outputRDS)

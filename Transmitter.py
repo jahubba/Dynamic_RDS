@@ -28,6 +28,7 @@ class Transmitter:
     self.active = False
     self.PStext = ''
     self.RTtext = ''
+    self.RTtags = {}
 
   def startup(self):
     # Common elements for starting up the transmitter for broadcast
@@ -51,10 +52,12 @@ class Transmitter:
     # Expected to be defined by child class
     pass
 
-  def updateRDSData(self, PSdata='', RTdata=''):
+  def updateRDSData(self, PSdata='', RTdata='', RTtags=None):
     # Expected to be defined by child class
+    # RTtags maps a value code ('{T}', '{A}') to its (start, length) within RTdata, for RT+ tagging
     self.PStext = PSdata
     self.RTtext = RTdata
+    self.RTtags = RTtags or {}
 
   def sendNextRDSGroup(self):
     # Expected to be defined by child class
